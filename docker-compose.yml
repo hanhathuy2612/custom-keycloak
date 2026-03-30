@@ -30,7 +30,7 @@ services:
     environment:
       # Bootstrap admin (only used on first start)
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: change_me
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
 
       # DB config
       KC_DB: postgres
@@ -45,14 +45,14 @@ services:
 
       # Hostname settings (adjust to your domain)
       KC_HOSTNAME: localhost
-      KC_HOSTNAME_STRICT: "true"
+      KC_HOSTNAME_STRICT: "false"  # set to false for localhost development
       KC_HOSTNAME_STRICT_HTTPS: "false"  # set true when terminating TLS at Keycloak
 
     command:
       - start
       - --http-enabled=true
       - --http-port=8080
-      - --hostname-strict=true
+      - --hostname-strict=false
       - --hostname-backchannel-dynamic=false   # <-- replaces the removed flag
       - --import-realm
 

@@ -1,4 +1,37 @@
-.idea
-data
-db_data
-realms
+# IDE / editor
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Keycloak / Docker (local state)
+data/
+db_data/
+realms/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Secrets (do not commit)
+.env
+.env.*
+!.env.example
