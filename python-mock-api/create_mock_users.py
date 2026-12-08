@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Script to create mock users in Keycloak using the Admin REST API.
-Creates 1000 users with random data.
+Creates NUM_USERS users with random data in the Formos realm.
 """
 
 import requests
@@ -12,16 +12,17 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, Optional
 
-# Configuration
-KEYCLOAK_URL = "http://localhost:8080"
+# Configuration (local Keycloak docker-compose: host 8180 -> container 8080)
+KEYCLOAK_URL = "http://localhost:8180"
 ADMIN_REALM = "master"  # Admin authentication must use 'master' realm
 TARGET_REALM = "Formos"  # Realm where users will be created
 ADMIN_USERNAME = "admin"
-ADMIN_PASSWORD = "change_me"
+ADMIN_PASSWORD = "admin"
 ADMIN_CLIENT_ID = "admin-cli"  # Default Keycloak admin client (public client)
 ADMIN_CLIENT_SECRET = None  # Set if using a confidential client
-NUM_USERS = 1000
-BATCH_SIZE = 50  # Number of concurrent requests
+NUM_USERS = 10
+BATCH_SIZE = 10  # Number of concurrent requests
+DEFAULT_PASSWORD = "Password123!"
 
 # First names and last names for generating realistic usernames
 FIRST_NAMES = [
@@ -178,7 +179,7 @@ def generate_user_data(index: int) -> Dict:
         "emailVerified": True,
         "credentials": [{
             "type": "password",
-            "value": "Password123!",  # Default password for all users
+            "value": DEFAULT_PASSWORD,
             "temporary": False
         }],
         "attributes": {
@@ -224,12 +225,10 @@ def main():
             success, username, error = future.result()
             if success:
                 success_count += 1
-                if success_count % 100 == 0:
-                    print(f"✓ Created {success_count} users...")
+                print(f"✓ Created {username}")
             else:
                 error_count += 1
-                if error_count <= 10:  # Print first 10 errors
-                    print(f"✗ Failed to create {username}: {error}")
+                print(f"✗ Failed to create {username}: {error}")
     
     elapsed_time = time.time() - start_time
     
@@ -237,10 +236,13 @@ def main():
     print(f"✓ Successfully created: {success_count} users")
     print(f"✗ Failed: {error_count} users")
     print(f"⏱  Total time: {elapsed_time:.2f} seconds")
-    print(f"📊 Average: {success_count / elapsed_time:.2f} users/second")
+    if elapsed_time > 0:
+        print(f"📊 Average: {success_count / elapsed_time:.2f} users/second")
     print("-" * 60)
-    print(f"\nDefault password for all users: Password123!")
+    print(f"\nDefault password for all users: {DEFAULT_PASSWORD}")
+    print(f"Realm: {TARGET_REALM}")
     print(f"Access Keycloak at: {KEYCLOAK_URL}")
+    print(f"Users: user0001 … user{NUM_USERS:04d}")
 
 
 if __name__ == "__main__":

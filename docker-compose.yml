@@ -57,7 +57,7 @@ services:
       - --import-realm
 
     ports:
-      - "8080:8080"   # reverse proxy -> 8080; or expose directly for testing
+      - "8180:8080"   # host 8180 -> container 8080 (avoid clash with other local apps)
     volumes:
       - ./data:/opt/keycloak/data                  # persistent state
       - ./realms:/opt/keycloak/data/import:ro       # put realm JSONs here (optional)
