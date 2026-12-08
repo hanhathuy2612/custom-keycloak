@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
 """
 Script to create mock users in Keycloak using the Admin REST API.
-Creates NUM_USERS users with random data in the Formos realm.
+Creates NUM_USERS users in the Formos realm with deterministic names
+(must stay in sync with TMS seed_keycloak_mock_employees.sql).
 """
 
 import requests
-import json
-import random
-import string
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 
 # Configuration (local Keycloak docker-compose: host 8180 -> container 8080)
 KEYCLOAK_URL = "http://localhost:8180"
@@ -24,76 +22,19 @@ NUM_USERS = 10
 BATCH_SIZE = 10  # Number of concurrent requests
 DEFAULT_PASSWORD = "Password123!"
 
-# First names and last names for generating realistic usernames
-FIRST_NAMES = [
-    "James", "Mary", "John", "Patricia", "Robert", "Jennifer", "Michael", "Linda",
-    "William", "Elizabeth", "David", "Barbara", "Richard", "Susan", "Joseph", "Jessica",
-    "Thomas", "Sarah", "Charles", "Karen", "Christopher", "Nancy", "Daniel", "Lisa",
-    "Matthew", "Betty", "Anthony", "Margaret", "Mark", "Sandra", "Donald", "Ashley",
-    "Steven", "Kimberly", "Paul", "Emily", "Andrew", "Donna", "Joshua", "Michelle",
-    "Kenneth", "Carol", "Kevin", "Amanda", "Brian", "Dorothy", "George", "Melissa",
-    "Timothy", "Deborah", "Ronald", "Stephanie", "Jason", "Rebecca", "Edward", "Sharon",
-    "Jeffrey", "Laura", "Ryan", "Cynthia", "Jacob", "Kathleen", "Gary", "Amy",
-    "Nicholas", "Angela", "Eric", "Shirley", "Jonathan", "Anna", "Stephen", "Brenda",
-    "Larry", "Pamela", "Justin", "Emma", "Scott", "Nicole", "Brandon", "Helen",
-    "Benjamin", "Samantha", "Samuel", "Katherine", "Frank", "Christine", "Gregory", "Debra",
-    "Raymond", "Rachel", "Alexander", "Carolyn", "Patrick", "Janet", "Jack", "Catherine",
-    "Dennis", "Maria", "Jerry", "Heather", "Tyler", "Diane", "Aaron", "Olivia",
-    "Jose", "Julie", "Henry", "Joyce", "Adam", "Virginia", "Douglas", "Victoria",
-    "Nathan", "Kelly", "Zachary", "Christina", "Kyle", "Joan", "Noah", "Evelyn",
-    "Ethan", "Judith", "Jeremy", "Megan", "Christian", "Cheryl", "Keith", "Andrea",
-    "Roger", "Hannah", "Terry", "Jacqueline", "Gerald", "Martha", "Harold", "Gloria",
-    "Sean", "Teresa", "Austin", "Sara", "Carl", "Janice", "Arthur", "Marie",
-    "Lawrence", "Julia", "Dylan", "Grace", "Jesse", "Judy", "Jordan", "Theresa",
-    "Bryan", "Madison", "Billy", "Beverly", "Joe", "Denise", "Bruce", "Marilyn",
-    "Gabriel", "Amber", "Logan", "Danielle", "Albert", "Rose", "Willie", "Brittany",
-    "Alan", "Diana", "Juan", "Abigail", "Wayne", "Jane", "Roy", "Lori",
-    "Ralph", "Mildred", "Randy", "Kathy", "Eugene", "Emma", "Vincent", "Catherine",
-    "Russell", "Joan", "Louis", "Ashley", "Philip", "Judith", "Bobby", "Rose",
-    "Johnny", "Janice", "Howard", "Kelly", "Ethan", "Nicole", "Arthur", "Judy"
-]
-
-LAST_NAMES = [
-    "Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis",
-    "Rodriguez", "Martinez", "Hernandez", "Lopez", "Wilson", "Anderson", "Thomas", "Taylor",
-    "Moore", "Jackson", "Martin", "Lee", "Thompson", "White", "Harris", "Sanchez",
-    "Clark", "Ramirez", "Lewis", "Robinson", "Walker", "Young", "Allen", "King",
-    "Wright", "Scott", "Torres", "Nguyen", "Hill", "Flores", "Green", "Adams",
-    "Nelson", "Baker", "Hall", "Rivera", "Campbell", "Mitchell", "Carter", "Roberts",
-    "Gomez", "Phillips", "Evans", "Turner", "Diaz", "Parker", "Cruz", "Edwards",
-    "Collins", "Reyes", "Stewart", "Morris", "Morales", "Murphy", "Cook", "Rogers",
-    "Gutierrez", "Ortiz", "Morgan", "Cooper", "Peterson", "Bailey", "Reed", "Kelly",
-    "Howard", "Ramos", "Kim", "Cox", "Ward", "Richardson", "Watson", "Brooks",
-    "Chavez", "Wood", "James", "Bennett", "Gray", "Mendoza", "Ruiz", "Hughes",
-    "Price", "Alvarez", "Castillo", "Sanders", "Patel", "Myers", "Long", "Ross",
-    "Foster", "Jimenez", "Powell", "Jenkins", "Perry", "Russell", "Sullivan", "Bell",
-    "Coleman", "Butler", "Henderson", "Barnes", "Gonzales", "Fisher", "Vasquez", "Simmons",
-    "Romero", "Jordan", "Patterson", "Alexander", "Hamilton", "Graham", "Reynolds", "Griffin",
-    "Wallace", "Moreno", "West", "Cole", "Hayes", "Bryant", "Herrera", "Gibson",
-    "Ellis", "Tran", "Medina", "Aguilar", "Stevens", "Murray", "Ford", "Castro",
-    "Marshall", "Owens", "Harrison", "Fernandez", "Mcdonald", "Woods", "Washington", "Kennedy",
-    "Wells", "Vargas", "Henry", "Chen", "Freeman", "Webb", "Tucker", "Guzman",
-    "Burns", "Crawford", "Olson", "Simpson", "Porter", "Hunter", "Gordon", "Mendez",
-    "Silva", "Shaw", "Snyder", "Mason", "Dixon", "Munoz", "Hunt", "Hicks",
-    "Holmes", "Palmer", "Wagner", "Black", "Robertson", "Boyd", "Rose", "Stone",
-    "Salazar", "Fox", "Warren", "Mills", "Meyer", "Rice", "Schmidt", "Garza",
-    "Daniels", "Ferguson", "Nichols", "Stephens", "Soto", "Weaver", "Ryan", "Gardner",
-    "Payne", "Grant", "Dunn", "Kelley", "Spencer", "Hawkins", "Arnold", "Pierce",
-    "Vazquez", "Hansen", "Peters", "Santos", "Hart", "Bradley", "Knight", "Elliott",
-    "Cunningham", "Duncan", "Armstrong", "Hudson", "Carroll", "Lane", "Riley", "Andrews",
-    "Alvarado", "Ray", "Delgado", "Berry", "Perkins", "Hoffman", "Johnston", "Matthews",
-    "Pena", "Richards", "Contreras", "Willis", "Carpenter", "Lawrence", "Sandoval", "Guerrero",
-    "George", "Chapman", "Rios", "Estrada", "Ortega", "Watts", "Strickland", "Swanson",
-    "Schwartz", "Norman", "Pope", "Hammond", "Flowers", "Cobb", "Moody", "Quinn",
-    "Blake", "Maxwell", "Pope", "Lindsey", "Thornton", "Bautista", "Mullen", "Hurst",
-    "Walsh", "Cannon", "Murphy", "Bauer", "Rivers", "Lyons", "Higgins", "Brock",
-    "Sanford", "Bond", "Mcbride", "Holloway", "Summers", "Nash", "Lowe", "Lynch",
-    "Briggs", "Vaughan", "Roth", "May", "Mccall", "Hendricks", "Mccormick", "Shepard",
-    "Hebert", "Caldwell", "Stafford", "Gallegos", "Valdez", "Kirby", "Ayers", "Branch",
-    "Velasquez", "Mcdaniel", "Preston", "Mccarthy", "Curtis", "Buchanan", "Dudley", "Fuller",
-    "Valenzuela", "Barrera", "Mccarthy", "Cain", "Montgomery", "Gilbert", "Horton", "Briggs",
-    "Sharp", "Bowman", "Moran", "Snyder", "Briggs", "Mccarthy", "Buchanan", "Cain"
-]
+# index 1..10 → (firstName, lastName). Keep identical to TMS SQL seed.
+FIXED_USERS: Dict[int, Tuple[str, str]] = {
+    1: ("Ashley", "Warren"),
+    2: ("Amanda", "Hurst"),
+    3: ("Dylan", "Ortiz"),
+    4: ("Amanda", "Young"),
+    5: ("Julia", "Reed"),
+    6: ("Frank", "Green"),
+    7: ("Frank", "Wilson"),
+    8: ("Wayne", "Montgomery"),
+    9: ("Donald", "Briggs"),
+    10: ("Bobby", "Dunn"),
+}
 
 
 def get_admin_token(keycloak_url: str, realm: str, username: str, password: str, client_id: str, client_secret: Optional[str] = None) -> Optional[str]:
@@ -164,12 +105,12 @@ def create_user(keycloak_url: str, realm: str, token: str, user_data: Dict) -> t
 
 
 def generate_user_data(index: int) -> Dict:
-    """Generate mock user data."""
-    first_name = random.choice(FIRST_NAMES)
-    last_name = random.choice(LAST_NAMES)
+    """Generate mock user data (deterministic; matches TMS SQL seed)."""
+    first_name, last_name = FIXED_USERS[index]
     username = f"user{index:04d}"  # user0001, user0002, etc.
     email = f"{username}@example.com"
-    
+    departments = ["Engineering", "Sales", "Marketing", "HR", "Finance", "Operations"]
+
     return {
         "username": username,
         "email": email,
@@ -183,8 +124,8 @@ def generate_user_data(index: int) -> Dict:
             "temporary": False
         }],
         "attributes": {
-            "employeeId": [f"EMP{index:06d}"],
-            "department": [random.choice(["Engineering", "Sales", "Marketing", "HR", "Finance", "Operations"])]
+            "employeeId": [f"{index:03d}"],  # TMS employee_code 001…010
+            "department": [departments[(index - 1) % len(departments)]]
         }
     }
 
